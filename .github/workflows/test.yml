@@ -1,0 +1,47 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cask:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_ANALYTICS: 1
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_ENV_HINTS: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Update Homebrew (match what a new user gets)
+        run: brew update
+      - name: Tap this checkout
+        run: brew tap keitaurano-del/tracevoice "$GITHUB_WORKSPACE"
+      - name: Install before trust (records what a new user sees)
+        continue-on-error: true
+        run: brew install --cask keitaurano-del/tracevoice/trace-voice
+      - name: Trust tap
+        run: brew trust keitaurano-del/tracevoice
+      - name: Style
+        run: brew style --cask keitaurano-del/tracevoice/trace-voice
+      - name: Audit
+        run: brew audit --cask --strict --online --new keitaurano-del/tracevoice/trace-voice
+      - name: Livecheck
+        run: brew livecheck --cask keitaurano-del/tracevoice/trace-voice
+      - name: Install
+        run: |
+          brew list --cask trace-voice >/dev/null 2>&1 || brew install --cask keitaurano-del/tracevoice/trace-voice
+          test -d /Applications/TraceVoice.app
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" /Applications/TraceVoice.app/Contents/Info.plist
+          codesign --verify --deep --strict /Applications/TraceVoice.app
+          spctl --assess --type execute --verbose /Applications/TraceVoice.app
+          cask_version=$(brew info --cask --json=v2 trace-voice | python3 -c 'import json,sys;print(json.load(sys.stdin)["casks"][0]["version"])')
+          app_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" /Applications/TraceVoice.app/Contents/Info.plist)
+          echo "cask=$cask_version app=$app_version"; test "$cask_version" = "$app_version"
+      - name: Uninstall with zap
+        run: |
+          brew uninstall --cask --zap trace-voice
+          test ! -e /Applications/TraceVoice.app
