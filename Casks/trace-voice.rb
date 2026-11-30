@@ -1,5 +1,5 @@
 cask "trace-voice" do
-  version "0.1.24"
+  version "0.1.26"
   sha256 :no_check
 
   url "https://traceforai.com/download/mac?v=#{version}"
